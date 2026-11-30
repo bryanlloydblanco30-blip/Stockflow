@@ -69,6 +69,28 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS utang_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_name TEXT NOT NULL,
+    phone TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    amount_total REAL NOT NULL,
+    amount_paid REAL NOT NULL DEFAULT 0.0,
+    created_date TEXT NOT NULL,
+    due_date TEXT,
+    status TEXT NOT NULL DEFAULT 'UNPAID',
+    transaction_id INTEGER REFERENCES transactions(id),
+    location_id INTEGER REFERENCES locations(id) DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS utang_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    utang_id INTEGER NOT NULL REFERENCES utang_records(id) ON DELETE CASCADE,
+    amount REAL NOT NULL,
+    paid_at TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT ''
+);
 """
 
 

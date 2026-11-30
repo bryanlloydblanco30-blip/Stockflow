@@ -32,6 +32,6 @@
 
 ## 4. Current State & Next Steps
 - **Active Phase**: Phase 7: React UI
-- **Current Task**: User visual/hardware verification of icons and webcam barcode scan
-- **Last Completed Task**: Fixed Bugs 1-4, removed UI DSA labels, rebuilt StockFlowSetup-1.1.0.exe (on 27 Nov 2026, 23:28)
-- **Last Test Status**: 100 passed (pytest), tsc 0 errors
+- **Current Task**: Phase 7 UI polish or further user requests
+- **Last Completed Task**: Added Utang customer credit tab (service, API, UI); removed webcam barcode scanner (on 30 Nov 2026, 09:09)
+- **Last Test Status**: 104 passed

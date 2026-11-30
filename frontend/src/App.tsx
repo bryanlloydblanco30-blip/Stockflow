@@ -10,6 +10,7 @@ import SellStatesPage from "./pages/SellStatesPage";
 import SettingsPage from "./pages/SettingsPage";
 import StartingPage from "./pages/StartingPage";
 import StockPage from "./pages/StockPage";
+import UtangPage from "./pages/UtangPage";
 import type { Page } from "./types";
 
 const validPages: Page[] = [
@@ -19,6 +20,7 @@ const validPages: Page[] = [
   "stock",
   "restock",
   "reports",
+  "utang",
   "states",
   "adjust",
   "history",
@@ -52,6 +54,7 @@ export default function App() {
     stock: <StockPage navigate={navigate} />,
     restock: <RestockPage navigate={navigate} />,
     reports: <ReportsPage navigate={navigate} />,
+    utang: <UtangPage navigate={navigate} />,
     states: <SellStatesPage navigate={navigate} />,
     adjust: <AdjustCountPage navigate={navigate} />,
     history: <HistoryPage navigate={navigate} />,

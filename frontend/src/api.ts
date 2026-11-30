@@ -427,4 +427,71 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ filename }),
     }),
+
+  getUtang: (query = "", status = "ALL") => {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (status && status !== "ALL") params.set("status", status);
+    const qs = params.toString();
+    return request<UtangListDTO>(`/api/utang${qs ? `?${qs}` : ""}`);
+  },
+  getUtangPayments: (utangId: number) =>
+    request<{ payments: UtangPaymentDTO[] }>(`/api/utang/${utangId}/payments`),
+  addUtang: (body: {
+    customer_name: string;
+    amount: number;
+    phone?: string;
+    note?: string;
+    due_date?: string | null;
+  }) => request<UtangRecordDTO>("/api/utang", { method: "POST", body: JSON.stringify(body) }),
+  payUtang: (utangId: number, body: { amount: number; note?: string }) =>
+    request<UtangRecordDTO>(`/api/utang/${utangId}/pay`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteUtang: (utangId: number) =>
+    request<{ deleted: number }>(`/api/utang/${utangId}`, { method: "DELETE" }),
+  checkoutUtang: (body: {
+    customer_name: string;
+    phone?: string;
+    due_date?: string | null;
+    note?: string;
+  }) =>
+    request<{ receipt: ReceiptDTO; utang: UtangRecordDTO }>("/api/pos/checkout-utang", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };
+
+export interface UtangRecordDTO {
+  id: number;
+  customer_name: string;
+  phone: string;
+  note: string;
+  amount_total: number;
+  amount_paid: number;
+  balance: number;
+  created_date: string;
+  due_date: string | null;
+  status: "UNPAID" | "PARTIAL" | "PAID";
+  transaction_id: number | null;
+}
+
+export interface UtangPaymentDTO {
+  id: number;
+  utang_id: number;
+  amount: number;
+  paid_at: string;
+  note: string;
+}
+
+export interface UtangSummaryDTO {
+  total_unpaid: number;
+  active_count: number;
+  collected_today: number;
+}
+
+export interface UtangListDTO {
+  records: UtangRecordDTO[];
+  summary: UtangSummaryDTO;
+}

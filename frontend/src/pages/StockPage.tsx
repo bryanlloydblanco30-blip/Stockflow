@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Shell from "../components/Shell";
-import BarcodeScanner from "../components/BarcodeScanner";
 import type { Navigate } from "../types";
 import { api, formatDate, formatPHP, type CategoryDTO, type ProductDTO } from "../api";
 
@@ -23,7 +22,6 @@ export default function StockPage({ navigate }: { navigate: Navigate }) {
 
   // Modals
   const [isRegisterOpen, setIsRegisterOpen] = useState(false);
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [detailProduct, setDetailProduct] = useState<ProductDTO | null>(null);
   const [receiveTarget, setReceiveTarget] = useState<ProductDTO | null>(null);
 
@@ -292,17 +290,6 @@ export default function StockPage({ navigate }: { navigate: Navigate }) {
         </div>
       </Shell>
 
-      {isScannerOpen && (
-        <BarcodeScanner
-          onDetected={(code) => {
-            setFormBarcode(code);
-            setIsScannerOpen(false);
-            setIsRegisterOpen(true);
-          }}
-          onClose={() => setIsScannerOpen(false)}
-        />
-      )}
-
       {/* Product Detail & FEFO Batches Modal */}
       {detailProduct && (
         <div className="modal-overlay" onClick={() => setDetailProduct(null)}>
@@ -488,35 +475,15 @@ export default function StockPage({ navigate }: { navigate: Navigate }) {
               <div className="form-grid">
                 <div className="form-field">
                   <label htmlFor="reg-barcode">Barcode *</label>
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    <input
-                      id="reg-barcode"
-                      type="text"
-                      required
-                      value={formBarcode}
-                      onChange={(e) => setFormBarcode(e.target.value)}
-                      placeholder="e.g. 4800010007"
-                      autoFocus
-                      style={{ flex: 1 }}
-                    />
-                    <button
-                      type="button"
-                      title="Scan barcode with camera"
-                      onClick={() => setIsScannerOpen(true)}
-                      style={{
-                        height: "48px",
-                        padding: "0 14px",
-                        borderRadius: "12px",
-                        background: "#245c45",
-                        color: "#fff",
-                        border: "none",
-                        cursor: "pointer",
-                        fontSize: "18px",
-                      }}
-                    >
-                      📷
-                    </button>
-                  </div>
+                  <input
+                    id="reg-barcode"
+                    type="text"
+                    required
+                    value={formBarcode}
+                    onChange={(e) => setFormBarcode(e.target.value)}
+                    placeholder="e.g. 4800010007"
+                    autoFocus
+                  />
                 </div>
 
                 <div className="form-field">

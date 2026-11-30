@@ -33,6 +33,7 @@ from backend.services.product_service import ProductService
 from backend.services.report_service import ReportService
 from backend.services.restock_service import RestockService
 from backend.services.undo_service import UndoService
+from backend.services.utang_service import UtangService
 
 # PyInstaller bundle or standard source root
 if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
@@ -100,6 +101,7 @@ class StockFlowBackend:
         self.undo_service = UndoService(self.conn, self.state, self.pos_service.undo_stack)
         self.restock_service = RestockService(self.conn, self.state, self.alert_service)
         self.report_service = ReportService(self.conn, self.state, self.alert_service)
+        self.utang_service = UtangService(self.conn)
 
     def reload_from_disk(self) -> None:
         with self.lock:
@@ -1059,6 +1061,126 @@ class StockFlowBackend:
             self._init_services()
             return {"restored": filename, "products_loaded": len(self.state.products)}
 
+    # ── Utang (Customer Credit) ───────────────────────────────────────────
+
+    @staticmethod
+    def _serialize_utang(rec: Any) -> Dict[str, Any]:
+        return {
+            "id": rec.id,
+            "customer_name": rec.customer_name,
+            "phone": rec.phone,
+            "note": rec.note,
+            "amount_total": rec.amount_total,
+            "amount_paid": rec.amount_paid,
+            "balance": rec.balance,
+            "created_date": rec.created_date,
+            "due_date": rec.due_date,
+            "status": rec.status,
+            "transaction_id": rec.transaction_id,
+        }
+
+    def get_utang(self, query: str = "", status: str = "ALL") -> Dict[str, Any]:
+        with self.lock:
+            records = self.utang_service.list_utang(query=query, status=status)
+            summary = self.utang_service.get_summary()
+            return {
+                "records": [self._serialize_utang(r) for r in records],
+                "summary": {
+                    "total_unpaid": summary.total_unpaid,
+                    "active_count": summary.active_count,
+                    "collected_today": summary.collected_today,
+                },
+            }
+
+    def get_utang_payments(self, utang_id: int) -> Dict[str, Any]:
+        with self.lock:
+            payments = self.utang_service.get_payments(utang_id)
+            return {
+                "payments": [
+                    {
+                        "id": p.id,
+                        "utang_id": p.utang_id,
+                        "amount": p.amount,
+                        "paid_at": p.paid_at,
+                        "note": p.note,
+                    }
+                    for p in payments
+                ]
+            }
+
+    def create_utang(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        with self.lock:
+            rec = self.utang_service.add_utang(
+                customer_name=str(payload.get("customer_name") or ""),
+                amount=float(payload.get("amount") or 0),
+                phone=str(payload.get("phone") or ""),
+                note=str(payload.get("note") or ""),
+                due_date=payload.get("due_date"),
+            )
+            return self._serialize_utang(rec)
+
+    def pay_utang(self, utang_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+        with self.lock:
+            rec = self.utang_service.record_payment(
+                utang_id=utang_id,
+                amount=float(payload.get("amount") or 0),
+                note=str(payload.get("note") or ""),
+            )
+            return self._serialize_utang(rec)
+
+    def delete_utang(self, utang_id: int) -> Dict[str, Any]:
+        with self.lock:
+            self.utang_service.delete_utang(utang_id)
+            return {"deleted": utang_id}
+
+    def checkout_utang(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        with self.lock:
+            customer_name = str(payload.get("customer_name") or "").strip()
+            if not customer_name:
+                raise ValueError("Customer name is required for Utang checkout.")
+            phone = str(payload.get("phone") or "").strip()
+            due_date = payload.get("due_date")
+            custom_note = str(payload.get("note") or "").strip()
+
+            cart_summary = self.pos_service.get_cart_summary()
+            if cart_summary["item_count"] <= 0:
+                raise ValueError("Cart is empty.")
+            total = float(cart_summary["total"])
+            item_parts = [f"{ln['product_name']} x{ln['quantity']}" for ln in cart_summary["lines"]]
+            items_note = ", ".join(item_parts)
+            full_note = f"{items_note} — {custom_note}" if custom_note else items_note
+
+            receipt = self.pos_service.checkout(total)
+            rec = self.utang_service.add_utang(
+                customer_name=customer_name,
+                amount=receipt.total,
+                phone=phone,
+                note=full_note,
+                due_date=due_date,
+                transaction_id=receipt.transaction_id,
+            )
+            return {
+                "receipt": {
+                    "transaction_id": receipt.transaction_id,
+                    "date_time": receipt.date_time,
+                    "total": receipt.total,
+                    "cash_given": receipt.cash_given,
+                    "change": receipt.change,
+                    "low_stock_alerts": receipt.low_stock_alerts,
+                    "lines": [
+                        {
+                            "product_id": ln.product_id,
+                            "product_name": ln.product_name,
+                            "quantity": ln.quantity,
+                            "unit_price": ln.unit_price,
+                            "subtotal": ln.subtotal,
+                        }
+                        for ln in receipt.lines
+                    ],
+                },
+                "utang": self._serialize_utang(rec),
+            }
+
 
 def dispatch_api(
     backend: StockFlowBackend,
@@ -1111,6 +1233,14 @@ def dispatch_api(
                 return 200, backend.get_settings()
             if path == "/api/backup/list":
                 return 200, {"backups": backend.list_backups()}
+            if path == "/api/utang":
+                return 200, backend.get_utang(
+                    query=qs.get("q", [""])[0],
+                    status=qs.get("status", ["ALL"])[0],
+                )
+            if path.startswith("/api/utang/") and path.endswith("/payments"):
+                uid = int(path.split("/")[3])
+                return 200, backend.get_utang_payments(uid)
             return 404, {"error": f"API endpoint not found: {path}"}
 
         if method == "POST":
@@ -1122,6 +1252,13 @@ def dispatch_api(
                 return 200, backend.add_to_cart(payload)
             if path == "/api/pos/checkout":
                 return 200, backend.checkout(payload)
+            if path == "/api/pos/checkout-utang":
+                return 200, backend.checkout_utang(payload)
+            if path == "/api/utang":
+                return 201, backend.create_utang(payload)
+            if path.startswith("/api/utang/") and path.endswith("/pay"):
+                uid = int(path.split("/")[3])
+                return 200, backend.pay_utang(uid, payload)
             if path == "/api/inventory/receive":
                 return 201, backend.receive_stock(payload)
             if path == "/api/inventory/adjust":
@@ -1158,6 +1295,9 @@ def dispatch_api(
             if path.startswith("/api/pos/cart/"):
                 pid = int(path.rsplit("/", 1)[-1])
                 return 200, backend.remove_cart_item(pid)
+            if path.startswith("/api/utang/"):
+                uid = int(path.rsplit("/", 1)[-1])
+                return 200, backend.delete_utang(uid)
             return 404, {"error": f"Not found: {path}"}
 
         return 405, {"error": f"Method not allowed: {method}"}

@@ -8,6 +8,7 @@ const navItems: { page: Page; label: string; icon: string; activeIcon: string }[
   { page: "stock", label: "Stock", icon: "bf69b.svg", activeIcon: "5c8bf.svg" },
   { page: "restock", label: "Restock", icon: "4022f.svg", activeIcon: "90354.svg" },
   { page: "reports", label: "Reports", icon: "b5de1.svg", activeIcon: "3ba0c.svg" },
+  { page: "utang", label: "Utang", icon: "utang-money.svg", activeIcon: "utang-money-active.svg" },
 ];
 
 const companions: Partial<Record<Page, string>> = {
@@ -16,13 +17,14 @@ const companions: Partial<Record<Page, string>> = {
   stock: "1dcf1.svg",
   restock: "45491.svg",
   reports: "45491.svg",
+  utang: "343ff.svg",
   states: "d7654.svg",
   adjust: "950f7.svg",
   history: "343ff.svg",
 };
 
 type ShellProps = {
-  active: "home" | "sell" | "stock" | "restock" | "reports";
+  active: "home" | "sell" | "stock" | "restock" | "reports" | "utang";
   page: Page;
   title: string;
   subtitle: string;

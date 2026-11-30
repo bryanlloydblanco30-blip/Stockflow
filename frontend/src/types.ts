@@ -5,6 +5,7 @@ export type Page =
   | "stock"
   | "restock"
   | "reports"
+  | "utang"
   | "states"
   | "adjust"
   | "history"

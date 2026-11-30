@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Shell from "../components/Shell";
-import BarcodeScanner from "../components/BarcodeScanner";
 import type { Navigate } from "../types";
 import { api, formatDate, formatPHP, type CartDTO, type ProductDTO, type ReceiptDTO } from "../api";
 
@@ -14,10 +13,12 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
   const [cart, setCart] = useState<CartDTO>({ lines: [], item_count: 0, total: 0 });
   const [sampleProducts, setSampleProducts] = useState<ProductDTO[]>([]);
   const [barcodeInput, setBarcodeInput] = useState("");
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [feedback, setFeedback] = useState<ScanFeedback>(null);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [checkoutMode, setCheckoutMode] = useState<"cash" | "utang">("cash");
   const [cashTendered, setCashTendered] = useState("");
+  const [utangCustomer, setUtangCustomer] = useState("");
+  const [utangNote, setUtangNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptDTO | null>(null);
   const barcodeRef = useRef<HTMLInputElement>(null);
@@ -54,7 +55,6 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setIsCheckoutOpen(false);
-        setIsScannerOpen(false);
         setReceipt(null);
       } else if (e.key === "F2") {
         e.preventDefault();
@@ -141,23 +141,34 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
     }
   };
 
-  const handleScanDetected = (code: string) => {
-    setIsScannerOpen(false);
-    setBarcodeInput(code);
-    addByBarcode(code);
-  };
-
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (cashNum < subtotal || submitting) return;
+    if (submitting) return;
+    if (checkoutMode === "cash" && cashNum < subtotal) return;
+    if (checkoutMode === "utang" && !utangCustomer.trim()) return;
     setSubmitting(true);
     try {
-      const rec = await api.checkout(cashNum);
-      setReceipt(rec);
+      if (checkoutMode === "utang") {
+        const res = await api.checkoutUtang({
+          customer_name: utangCustomer.trim(),
+          note: utangNote.trim(),
+        });
+        setReceipt(res.receipt);
+        showFeedback({
+          type: "ok",
+          msg: `Recorded Utang for ${res.utang.customer_name} (${formatPHP(res.utang.amount_total)}).`,
+        });
+      } else {
+        const rec = await api.checkout(cashNum);
+        setReceipt(rec);
+      }
       setCart({ lines: [], item_count: 0, total: 0 });
       setBarcodeInput("");
       setIsCheckoutOpen(false);
       setCashTendered("");
+      setUtangCustomer("");
+      setUtangNote("");
+      setCheckoutMode("cash");
     } catch (err) {
       showFeedback({
         type: "error",
@@ -189,13 +200,6 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
                 onKeyDown={handleBarcodeKeyDown}
                 autoFocus
               />
-              <button
-                className="blue-pill"
-                onClick={() => setIsScannerOpen(true)}
-                title="Open camera barcode scanner"
-              >
-                📷 Scan
-              </button>
               <button
                 className="purple-pill"
                 onClick={handleSimulateScan}
@@ -352,10 +356,6 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
         </div>
       </Shell>
 
-      {isScannerOpen && (
-        <BarcodeScanner onDetected={handleScanDetected} onClose={() => setIsScannerOpen(false)} />
-      )}
-
       {isCheckoutOpen && (
         <div className="modal-overlay" onClick={() => setIsCheckoutOpen(false)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
@@ -409,53 +409,101 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
                 </div>
               </div>
 
-              <div className="form-field">
-                <label htmlFor="cash-tendered">Cash Tendered (PHP)</label>
-                <input
-                  id="cash-tendered"
-                  type="number"
-                  step="0.01"
-                  min={subtotal}
-                  required
-                  autoFocus
-                  value={cashTendered}
-                  onChange={(e) => setCashTendered(e.target.value)}
-                  placeholder={`Min ${formatPHP(subtotal)}`}
-                />
+              <div className="filter-row" style={{ display: "flex", gap: "8px", marginBottom: "4px" }}>
+                <button
+                  type="button"
+                  className={checkoutMode === "cash" ? "blue-pill" : ""}
+                  onClick={() => setCheckoutMode("cash")}
+                  style={{ flex: 1 }}
+                >
+                  Cash Payment
+                </button>
+                <button
+                  type="button"
+                  className={checkoutMode === "utang" ? "blue-pill" : ""}
+                  onClick={() => setCheckoutMode("utang")}
+                  style={{ flex: 1 }}
+                >
+                  Record as Utang
+                </button>
               </div>
 
-              {cashNum >= subtotal && cashTendered !== "" && (
-                <div
-                  style={{
-                    background: "#e5efdb",
-                    borderRadius: "14px",
-                    padding: "12px 16px",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    color: "#245c45",
-                    fontWeight: 700,
-                    fontSize: "16px",
-                  }}
-                >
-                  <span>Change</span>
-                  <span>{formatPHP(change)}</span>
-                </div>
-              )}
+              {checkoutMode === "cash" ? (
+                <>
+                  <div className="form-field">
+                    <label htmlFor="cash-tendered">Cash Tendered (PHP)</label>
+                    <input
+                      id="cash-tendered"
+                      type="number"
+                      step="0.01"
+                      min={subtotal}
+                      required
+                      autoFocus
+                      value={cashTendered}
+                      onChange={(e) => setCashTendered(e.target.value)}
+                      placeholder={`Min ${formatPHP(subtotal)}`}
+                    />
+                  </div>
 
-              {cashNum > 0 && cashNum < subtotal && (
-                <div
-                  style={{
-                    background: "#fee2e2",
-                    borderRadius: "14px",
-                    padding: "10px 16px",
-                    color: "#991b1b",
-                    fontSize: "14px",
-                    fontWeight: 600,
-                  }}
-                >
-                  ✗ Cash is {formatPHP(subtotal - cashNum)} short.
-                </div>
+                  {cashNum >= subtotal && cashTendered !== "" && (
+                    <div
+                      style={{
+                        background: "#e5efdb",
+                        borderRadius: "14px",
+                        padding: "12px 16px",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        color: "#245c45",
+                        fontWeight: 700,
+                        fontSize: "16px",
+                      }}
+                    >
+                      <span>Change</span>
+                      <span>{formatPHP(change)}</span>
+                    </div>
+                  )}
+
+                  {cashNum > 0 && cashNum < subtotal && (
+                    <div
+                      style={{
+                        background: "#fee2e2",
+                        borderRadius: "14px",
+                        padding: "10px 16px",
+                        color: "#991b1b",
+                        fontSize: "14px",
+                        fontWeight: 600,
+                      }}
+                    >
+                      ✗ Cash is {formatPHP(subtotal - cashNum)} short.
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="form-field">
+                    <label htmlFor="utang-checkout-name">Customer Name *</label>
+                    <input
+                      id="utang-checkout-name"
+                      type="text"
+                      required
+                      autoFocus
+                      value={utangCustomer}
+                      onChange={(e) => setUtangCustomer(e.target.value)}
+                      placeholder="e.g. Aling Nena"
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="utang-checkout-note">Note (Optional)</label>
+                    <input
+                      id="utang-checkout-note"
+                      type="text"
+                      value={utangNote}
+                      onChange={(e) => setUtangNote(e.target.value)}
+                      placeholder="e.g. Pay on Friday"
+                    />
+                  </div>
+                </>
               )}
 
               <div className="modal-actions">
@@ -469,9 +517,17 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
                 <button
                   type="submit"
                   className="btn-submit"
-                  disabled={submitting || cashNum < subtotal || cashTendered === ""}
+                  disabled={
+                    submitting ||
+                    (checkoutMode === "cash" && (cashNum < subtotal || cashTendered === "")) ||
+                    (checkoutMode === "utang" && !utangCustomer.trim())
+                  }
                 >
-                  {submitting ? "Processing…" : "Confirm Sale ✓"}
+                  {submitting
+                    ? "Processing…"
+                    : checkoutMode === "utang"
+                      ? "Save as Utang ✓"
+                      : "Confirm Sale ✓"}
                 </button>
               </div>
             </form>
