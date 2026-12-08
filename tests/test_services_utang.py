@@ -117,3 +117,41 @@ def test_search_filter_summary_and_delete():
 
     svc.delete_utang(r2.id)
     assert len(svc.list_utang()) == 1
+
+
+def test_pos_checkout_utang_api_dispatch(tmp_path):
+    from backend.api_server import StockFlowBackend, dispatch_api
+
+    backend = StockFlowBackend(db_path=tmp_path / "utang_pos.db", auto_seed=False)
+    try:
+        cat = backend.create_category({"name": "Bakery", "tracks_expiry": False, "warn_days": 0})
+        prod = backend.create_product({
+            "barcode": "4800361000014",
+            "name": "Pandesal (10 pcs pack)",
+            "category_id": cat["id"],
+            "cost_price": 20.0,
+            "selling_price": 30.0,
+            "reorder_level": 2,
+            "initial_stock": 7,
+        })
+        backend.add_to_cart({"product_id": prod["id"], "quantity": 2})
+
+        status, res = dispatch_api(
+            backend,
+            "POST",
+            "/api/pos/checkout-utang",
+            {"customer_name": "Aling Nena", "note": "Pay Friday"},
+        )
+        assert status == 200, res
+        assert res["receipt"]["total"] == pytest.approx(60.0)
+        assert res["receipt"]["lines"][0]["product_name"] == "Pandesal (10 pcs pack)"
+        assert res["receipt"]["lines"][0]["quantity"] == 2
+        assert res["utang"]["customer_name"] == "Aling Nena"
+        assert res["utang"]["amount_total"] == pytest.approx(60.0)
+        assert res["utang"]["balance"] == pytest.approx(60.0)
+        assert res["utang"]["status"] == "UNPAID"
+        assert "Pandesal (10 pcs pack) x2" in res["utang"]["note"]
+        assert "Pay Friday" in res["utang"]["note"]
+        assert backend.get_cart()["item_count"] == 0
+    finally:
+        backend.conn.close()

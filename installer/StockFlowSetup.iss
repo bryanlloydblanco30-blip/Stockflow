@@ -3,7 +3,7 @@
 ; in-place upgrades, and safe preservation of %APPDATA%\StockFlow user data.
 
 #define MyAppName "StockFlow"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "StockFlow"
 #define MyAppExeName "StockFlow.exe"
 

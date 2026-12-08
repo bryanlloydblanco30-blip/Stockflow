@@ -397,16 +397,16 @@ class StockFlowBackend:
                         else ("Expires today" if days_left == 0 else f"Expires in {days_left} day(s)")
                     )
                     urgency = "Expired" if p_data["alert_level"] == "EXPIRED" else (
-                        "Red" if p_data["alert_level"] == "RED" else "Amber"
+                        "Expires soon" if p_data["alert_level"] == "RED" else "Near expiry"
                     )
-                    color = "red" if urgency in ("Expired", "Red") else "amber"
+                    color = "red" if urgency == "Expired" else ("orange" if urgency == "Expires soon" else "pink")
                     attention.append({
                         "product_id": prod.id,
                         "product_name": prod.name,
                         "issue": issue,
                         "urgency": urgency,
                         "color": color,
-                        "priority": 0 if urgency == "Expired" else (1 if urgency == "Red" else 2),
+                        "priority": 0 if urgency == "Expired" else (1 if urgency == "Expires soon" else 2),
                     })
                 elif p_data["is_low_stock"]:
                     attention.append({
@@ -505,6 +505,14 @@ class StockFlowBackend:
                 if p.active and p.id not in seen_ids:
                     results.append(self._serialize_product(p, today=today))
                     seen_ids.add(p.id)
+            if len(results) < 8:
+                needle = clean.lower()
+                for p in self.state.products:
+                    if len(results) >= 8:
+                        break
+                    if p.active and p.id not in seen_ids and needle in p.name.lower():
+                        results.append(self._serialize_product(p, today=today))
+                        seen_ids.add(p.id)
             return results
 
     def create_product(self, body: Dict[str, Any]) -> Dict[str, Any]:
@@ -1142,7 +1150,7 @@ class StockFlowBackend:
             due_date = payload.get("due_date")
             custom_note = str(payload.get("note") or "").strip()
 
-            cart_summary = self.pos_service.get_cart_summary()
+            cart_summary = self.get_cart()
             if cart_summary["item_count"] <= 0:
                 raise ValueError("Cart is empty.")
             total = float(cart_summary["total"])
@@ -1150,34 +1158,17 @@ class StockFlowBackend:
             items_note = ", ".join(item_parts)
             full_note = f"{items_note} — {custom_note}" if custom_note else items_note
 
-            receipt = self.pos_service.checkout(total)
+            receipt = self.pos_service.checkout(cash_given=total)
             rec = self.utang_service.add_utang(
                 customer_name=customer_name,
-                amount=receipt.total,
+                amount=float(receipt["total"]),
                 phone=phone,
                 note=full_note,
                 due_date=due_date,
-                transaction_id=receipt.transaction_id,
+                transaction_id=int(receipt["transaction_id"]),
             )
             return {
-                "receipt": {
-                    "transaction_id": receipt.transaction_id,
-                    "date_time": receipt.date_time,
-                    "total": receipt.total,
-                    "cash_given": receipt.cash_given,
-                    "change": receipt.change,
-                    "low_stock_alerts": receipt.low_stock_alerts,
-                    "lines": [
-                        {
-                            "product_id": ln.product_id,
-                            "product_name": ln.product_name,
-                            "quantity": ln.quantity,
-                            "unit_price": ln.unit_price,
-                            "subtotal": ln.subtotal,
-                        }
-                        for ln in receipt.lines
-                    ],
-                },
+                "receipt": receipt,
                 "utang": self._serialize_utang(rec),
             }
 

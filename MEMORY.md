@@ -32,6 +32,6 @@
 
 ## 4. Current State & Next Steps
 - **Active Phase**: Phase 7: React UI
-- **Current Task**: Phase 7 UI polish or further user requests
-- **Last Completed Task**: Added Utang customer credit tab (service, API, UI); removed webcam barcode scanner (on 30 Nov 2026, 09:09)
-- **Last Test Status**: 104 passed
+- **Current Task**: Commit/push or next user request
+- **Last Completed Task**: Built StockFlowSetup-1.2.0.exe installer with updated expiry color scheme (Red/Orange/Pink) (on 08 Dec 2026, 12:23)
+- **Last Test Status**: 105 passed

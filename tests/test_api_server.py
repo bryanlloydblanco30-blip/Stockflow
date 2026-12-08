@@ -48,6 +48,9 @@ class TestStockFlowBackendAPI(unittest.TestCase):
 
         found_trie = self.api.search_products("pan")
         self.assertEqual(len(found_trie), 1)
+        found_mid = self.api.search_products("pack")
+        self.assertEqual(len(found_mid), 1)
+        self.assertEqual(found_mid[0]["id"], prod["id"])
 
         # 3. Cart + Checkout (FEFO) + Undo
         add_res = self.api.add_to_cart({"barcode": "4800000001", "quantity": 3})
@@ -81,6 +84,37 @@ class TestStockFlowBackendAPI(unittest.TestCase):
         settings = self.api.update_settings({"store_name": "My Store", "target_cover_days": 21})
         self.assertEqual(settings["store_name"], "My Store")
         self.assertEqual(settings["target_cover_days"], 21)
+
+        # 5. Expiry colors: Expired=red, RED (Expires soon)=orange, AMBER (Near expiry)=pink
+        exp_past = (date.today() - timedelta(days=2)).isoformat()
+        exp_amber = (date.today() + timedelta(days=6)).isoformat()
+        self.api.create_product({
+            "barcode": "4800000002",
+            "name": "Old Yogurt",
+            "category_id": cat["id"],
+            "cost_price": 15.0,
+            "selling_price": 25.0,
+            "reorder_level": 3,
+            "initial_stock": 4,
+            "expiry_date": exp_past,
+        })
+        self.api.create_product({
+            "barcode": "4800000003",
+            "name": "Fresh Cheese",
+            "category_id": cat["id"],
+            "cost_price": 45.0,
+            "selling_price": 60.0,
+            "reorder_level": 3,
+            "initial_stock": 5,
+            "expiry_date": exp_amber,
+        })
+        dash = self.api.get_dashboard()
+        exp_rows = [r for r in dash["attention"] if r["product_name"] == "Old Yogurt"]
+        soon_rows = [r for r in dash["attention"] if r["product_name"] == "Pandesal Pack"]
+        near_rows = [r for r in dash["attention"] if r["product_name"] == "Fresh Cheese"]
+        self.assertEqual((exp_rows[0]["urgency"], exp_rows[0]["color"]), ("Expired", "red"))
+        self.assertEqual((soon_rows[0]["urgency"], soon_rows[0]["color"]), ("Expires soon", "orange"))
+        self.assertEqual((near_rows[0]["urgency"], near_rows[0]["color"]), ("Near expiry", "pink"))
 
 
 if __name__ == "__main__":

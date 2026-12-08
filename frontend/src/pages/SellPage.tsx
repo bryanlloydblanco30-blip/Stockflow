@@ -13,6 +13,9 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
   const [cart, setCart] = useState<CartDTO>({ lines: [], item_count: 0, total: 0 });
   const [sampleProducts, setSampleProducts] = useState<ProductDTO[]>([]);
   const [barcodeInput, setBarcodeInput] = useState("");
+  const [searchResults, setSearchResults] = useState<ProductDTO[]>([]);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(-1);
   const [feedback, setFeedback] = useState<ScanFeedback>(null);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [checkoutMode, setCheckoutMode] = useState<"cash" | "utang">("cash");
@@ -22,6 +25,7 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptDTO | null>(null);
   const barcodeRef = useRef<HTMLInputElement>(null);
+  const scanWrapRef = useRef<HTMLDivElement>(null);
 
   const showFeedback = (fb: ScanFeedback) => {
     setFeedback(fb);
@@ -50,12 +54,55 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
       .catch(() => {});
   }, [refreshCart]);
 
-  // Global keyboard shortcuts: Esc closes modals, F2 focuses barcode input
+  // Live search by barcode (BST) or product name (Trie) as the user types
+  useEffect(() => {
+    const q = barcodeInput.trim();
+    if (!q) {
+      setSearchResults([]);
+      setShowDropdown(false);
+      setActiveIdx(-1);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const list = await api.searchProducts(q);
+        if (!cancelled) {
+          setSearchResults(list);
+          setShowDropdown(list.length > 0);
+          setActiveIdx(-1);
+        }
+      } catch {
+        if (!cancelled) {
+          setSearchResults([]);
+          setShowDropdown(false);
+        }
+      }
+    }, 90);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [barcodeInput]);
+
+  // Close search dropdown when clicking outside
+  useEffect(() => {
+    const onMouseDown = (e: MouseEvent) => {
+      if (scanWrapRef.current && !scanWrapRef.current.contains(e.target as Node)) {
+        setShowDropdown(false);
+      }
+    };
+    window.addEventListener("mousedown", onMouseDown);
+    return () => window.removeEventListener("mousedown", onMouseDown);
+  }, []);
+
+  // Global keyboard shortcuts: Esc closes modals/dropdown, F2 focuses barcode/search input
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setIsCheckoutOpen(false);
         setReceipt(null);
+        setShowDropdown(false);
       } else if (e.key === "F2") {
         e.preventDefault();
         barcodeRef.current?.focus();
@@ -69,15 +116,55 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
   const cashNum = parseFloat(cashTendered) || 0;
   const change = cashNum - subtotal;
 
-  const addByBarcode = async (raw: string) => {
+  const resetSearchAndFocus = () => {
+    setBarcodeInput("");
+    setSearchResults([]);
+    setShowDropdown(false);
+    setActiveIdx(-1);
+    barcodeRef.current?.focus();
+  };
+
+  const addProductToCart = async (prod: ProductDTO) => {
+    try {
+      const res = await api.addToCart({ product_id: prod.id, quantity: 1 });
+      setCart(res.cart);
+      showFeedback({
+        type: "ok",
+        msg: `Added "${res.product?.name ?? prod.name}" to cart`,
+      });
+      resetSearchAndFocus();
+    } catch (err) {
+      showFeedback({
+        type: "warn",
+        msg: err instanceof Error ? err.message : "Could not add item.",
+      });
+    }
+  };
+
+  const addByBarcodeOrName = async (raw: string) => {
     const code = raw.trim();
     if (!code) return;
     try {
       const res = await api.addToCart({ barcode: code, quantity: 1 });
       if (res.status === "UNKNOWN") {
+        const matches = await api.searchProducts(code).catch(() => []);
+        if (matches.length === 1) {
+          await addProductToCart(matches[0]);
+          return;
+        }
+        if (matches.length > 1) {
+          setSearchResults(matches);
+          setShowDropdown(true);
+          setActiveIdx(0);
+          showFeedback({
+            type: "warn",
+            msg: `Multiple items match "${code}". Select one from the list.`,
+          });
+          return;
+        }
         showFeedback({
           type: "error",
-          msg: `Unknown barcode: ${code}.`,
+          msg: `Unknown barcode or product: ${code}.`,
           unknownBarcode: code,
         });
         return;
@@ -87,8 +174,7 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
         type: "ok",
         msg: `Added "${res.product?.name ?? code}" to cart`,
       });
-      setBarcodeInput("");
-      barcodeRef.current?.focus();
+      resetSearchAndFocus();
     } catch (err) {
       showFeedback({
         type: "warn",
@@ -103,7 +189,7 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
       return;
     }
     const randomProd = sampleProducts[Math.floor(Math.random() * sampleProducts.length)];
-    addByBarcode(randomProd.barcode);
+    addByBarcodeOrName(randomProd.barcode);
   };
 
   const changeQty = async (productId: number, newQty: number) => {
@@ -131,10 +217,24 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
   };
 
   const handleBarcodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" && searchResults.length > 0) {
+      e.preventDefault();
+      setShowDropdown(true);
+      setActiveIdx((prev) => (prev + 1) % searchResults.length);
+      return;
+    }
+    if (e.key === "ArrowUp" && searchResults.length > 0) {
+      e.preventDefault();
+      setShowDropdown(true);
+      setActiveIdx((prev) => (prev <= 0 ? searchResults.length - 1 : prev - 1));
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
-      if (barcodeInput.trim()) {
-        addByBarcode(barcodeInput);
+      if (showDropdown && activeIdx >= 0 && searchResults[activeIdx]) {
+        addProductToCart(searchResults[activeIdx]);
+      } else if (barcodeInput.trim()) {
+        addByBarcodeOrName(barcodeInput);
       } else if (cart.lines.length > 0) {
         setIsCheckoutOpen(true);
       }
@@ -185,28 +285,96 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
         active="sell"
         page="sell"
         title="Sell"
-        subtitle="Scan items or enter barcode to build a sale (F2 to focus barcode)"
+        subtitle="Scan barcode or search product by name to build a sale (F2 to focus)"
         navigate={navigate}
       >
         <div className="sell-layout">
           <section className="panel sale-panel">
-            <div className="scan-row">
-              <input
-                ref={barcodeRef}
-                aria-label="Barcode"
-                placeholder="Scan or type barcode, then press Enter"
-                value={barcodeInput}
-                onChange={(e) => setBarcodeInput(e.target.value)}
-                onKeyDown={handleBarcodeKeyDown}
-                autoFocus
-              />
-              <button
-                className="purple-pill"
-                onClick={handleSimulateScan}
-                title="Simulate scanning a sample barcode"
-              >
-                Simulate Scan
-              </button>
+            <div ref={scanWrapRef} style={{ position: "relative" }}>
+              <div className="scan-row">
+                <input
+                  ref={barcodeRef}
+                  aria-label="Barcode or product name"
+                  placeholder="Scan barcode or search product name..."
+                  value={barcodeInput}
+                  onChange={(e) => setBarcodeInput(e.target.value)}
+                  onFocus={() => {
+                    if (searchResults.length > 0) setShowDropdown(true);
+                  }}
+                  onKeyDown={handleBarcodeKeyDown}
+                  autoFocus
+                />
+                <button
+                  className="purple-pill"
+                  onClick={handleSimulateScan}
+                  title="Simulate scanning a sample barcode"
+                >
+                  Simulate Scan
+                </button>
+              </div>
+
+              {showDropdown && searchResults.length > 0 && (
+                <div
+                  role="listbox"
+                  aria-label="Matching products"
+                  style={{
+                    position: "absolute",
+                    top: "56px",
+                    left: 0,
+                    right: 0,
+                    zIndex: 30,
+                    background: "#ffffff",
+                    border: "1px solid #dce3d6",
+                    borderRadius: "14px",
+                    boxShadow: "0 12px 28px rgba(36, 41, 56, 0.14)",
+                    maxHeight: "290px",
+                    overflowY: "auto",
+                  }}
+                >
+                  {searchResults.map((p, idx) => {
+                    const outOfStock = p.sellable_stock <= 0;
+                    const isActive = idx === activeIdx;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isActive}
+                        disabled={outOfStock}
+                        onMouseEnter={() => setActiveIdx(idx)}
+                        onClick={() => addProductToCart(p)}
+                        style={{
+                          width: "100%",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "12px",
+                          padding: "11px 16px",
+                          border: "none",
+                          borderBottom:
+                            idx < searchResults.length - 1 ? "1px solid #eef1ea" : "none",
+                          background: isActive ? "#eef5ea" : "transparent",
+                          color: "#242938",
+                          textAlign: "left",
+                          cursor: outOfStock ? "not-allowed" : "pointer",
+                          opacity: outOfStock ? 0.5 : 1,
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: "14px" }}>{p.name}</div>
+                          <div style={{ fontSize: "12px", color: "#69756b" }}>
+                            {p.barcode} · {p.category_name} ·{" "}
+                            {outOfStock ? "Out of sellable stock" : `${p.sellable_stock} sellable`}
+                          </div>
+                        </div>
+                        <div style={{ fontWeight: 700, fontSize: "14px", color: "#245c45" }}>
+                          {formatPHP(p.selling_price)}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {feedback && (
@@ -221,13 +389,13 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
                     feedback.type === "ok"
                       ? "#e5efdb"
                       : feedback.type === "warn"
-                      ? "#fff3cd"
+                      ? (feedback.msg.toLowerCase().includes("expired") ? "#fee2e2" : "#fff3cd")
                       : "#fee2e2",
                   color:
                     feedback.type === "ok"
                       ? "#245c45"
                       : feedback.type === "warn"
-                      ? "#856404"
+                      ? (feedback.msg.toLowerCase().includes("expired") ? "#dc2626" : "#856404")
                       : "#991b1b",
                   display: "flex",
                   alignItems: "center",
@@ -257,7 +425,7 @@ export default function SellPage({ navigate }: { navigate: Navigate }) {
                   <div style={{ fontSize: "36px", marginBottom: "12px" }}>🛒</div>
                   <strong style={{ display: "block", marginBottom: "6px" }}>Cart is empty</strong>
                   <span style={{ fontSize: "14px" }}>
-                    Scan a barcode, click Simulate Scan, or type a barcode and press Enter.
+                    Scan a barcode, search by product name, or click Simulate Scan.
                   </span>
                 </div>
               ) : (

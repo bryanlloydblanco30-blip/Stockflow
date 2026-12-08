@@ -138,8 +138,8 @@ export default function AlertsPage({ navigate }: { navigate: Navigate }) {
                       <td>{formatDate(row.expiry_date)}</td>
                       <td>{row.days_left === 0 ? "Today" : `${row.days_left}d`}</td>
                       <td>
-                        <span className={`badge ${row.level === "RED" ? "red" : "amber"}`}>
-                          {row.level === "RED" ? "⚠ Red" : "● Amber"}
+                        <span className={`badge ${row.level === "RED" ? "orange" : "pink"}`}>
+                          {row.level === "RED" ? "⚠ Expires soon" : "● Near expiry"}
                         </span>
                       </td>
                     </tr>
@@ -172,7 +172,9 @@ export default function AlertsPage({ navigate }: { navigate: Navigate }) {
                       <td>{row.quantity}</td>
                       <td>{formatDate(row.expiry_date)}</td>
                       <td>
-                        <span className={`badge ${row.level === "RED" ? "red" : "amber"}`}>{row.level}</span>
+                        <span className={`badge ${row.level === "RED" ? "orange" : "pink"}`}>
+                          {row.level === "RED" ? "Expires soon" : "Near expiry"}
+                        </span>
                       </td>
                       <td style={{ textAlign: "right" }}>
                         {row.moved_to_front ? (
@@ -213,8 +215,10 @@ export default function AlertsPage({ navigate }: { navigate: Navigate }) {
                     <td>#{row.batch_id}</td>
                     <td><strong>{row.product_name}</strong></td>
                     <td>{row.quantity}</td>
-                    <td>{formatDate(row.expiry_date)}</td>
-                    <td><strong style={{ color: "#991b1b" }}>{formatPHP(row.loss_value)}</strong></td>
+                    <td>
+                      <span className="badge red">⚠ {formatDate(row.expiry_date)}</span>
+                    </td>
+                    <td><strong style={{ color: "#dc2626" }}>{formatPHP(row.loss_value)}</strong></td>
                     <td style={{ textAlign: "right" }}>
                       <button
                         className="purple-pill small"

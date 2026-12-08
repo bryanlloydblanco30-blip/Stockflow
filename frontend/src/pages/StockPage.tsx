@@ -4,8 +4,10 @@ import type { Navigate } from "../types";
 import { api, formatDate, formatPHP, type CategoryDTO, type ProductDTO } from "../api";
 
 function badgeColor(level: string, isLow: boolean): string {
-  if (level === "EXPIRED" || level === "RED") return "red";
-  if (level === "AMBER" || isLow) return "amber";
+  if (level === "EXPIRED") return "red";
+  if (level === "RED") return "orange";
+  if (level === "AMBER") return "pink";
+  if (isLow) return "amber";
   return "green";
 }
 
@@ -251,7 +253,7 @@ export default function StockPage({ navigate }: { navigate: Navigate }) {
                       <td>
                         <strong>{p.sellable_stock}</strong>
                         {p.expired_stock > 0 && (
-                          <small style={{ color: "#991b1b", display: "block" }}>
+                          <small style={{ color: "#dc2626", display: "block", fontWeight: 600 }}>
                             +{p.expired_stock} expired
                           </small>
                         )}

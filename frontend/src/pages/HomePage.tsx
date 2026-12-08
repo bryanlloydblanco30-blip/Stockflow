@@ -110,7 +110,7 @@ export default function HomePage({ navigate }: { navigate: Navigate }) {
                     <td>{row.issue}</td>
                     <td>
                       <span className={`badge ${row.color}`}>
-                        {row.color === "red" ? "⚠ " : "● "}
+                        {row.color === "red" || row.color === "orange" ? "⚠ " : "● "}
                         {row.urgency}
                       </span>
                     </td>

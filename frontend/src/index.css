@@ -333,8 +333,19 @@ td {
   text-align: center;
 }
 .badge.red {
-  color: #be0927;
-  background: #ffd9df;
+  color: #ffffff;
+  background: #dc2626;
+  font-weight: 600;
+}
+.badge.orange {
+  color: #c2410c;
+  background: #ffedd5;
+  font-weight: 600;
+}
+.badge.pink {
+  color: #9d174d;
+  background: #fbcfe8;
+  font-weight: 600;
 }
 .badge.amber {
   color: #844904;
@@ -657,13 +668,16 @@ td {
   background: #fff4e1;
 }
 .stock-warning > strong,
-.expired > strong,
 .link-button {
   color: #c2082a;
 }
 .expired {
   min-height: 184px;
-  background: #fcede6;
+  background: #fee2e2;
+}
+.expired > strong,
+.expired .link-button {
+  color: #dc2626;
 }
 .link-button {
   text-decoration: underline;
